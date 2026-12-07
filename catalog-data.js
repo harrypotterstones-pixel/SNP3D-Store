@@ -341,6 +341,10 @@ function cloneDefaultProducts() {
     return JSON.parse(JSON.stringify(DEFAULT_PRODUCTS));
 }
 
+function loadPublishedCatalogProducts() {
+    return cloneDefaultProducts();
+}
+
 function loadCatalogProducts() {
     const defaults = cloneDefaultProducts();
     const saved = localStorage.getItem(CATALOG_STORAGE_KEY);

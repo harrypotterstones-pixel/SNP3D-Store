@@ -589,11 +589,12 @@
                 <div class="panel-head">
                     <div>
                         <h2>Current Catalog</h2>
-                        <p>Any product you add here automatically feeds both the storefront and the attribution page.</p>
+                        <p>Admin edits are saved in this browser. Download the catalog export to publish those changes to customers.</p>
                     </div>
                     <div style="display:flex; gap:0.6rem; align-items:center;">
                         <button type="button" class="btn btn-secondary" onclick="openManageColorsModal()">Manage Colors</button>
                         <button type="button" class="btn btn-secondary" onclick="openImportModal()">Import Collection</button>
+                        <button type="button" class="btn btn-secondary" onclick="downloadCatalogExport()">Download Catalog</button>
                     </div>
                 </div>
                 <div class="product-list" id="productList"></div>
@@ -1087,6 +1088,16 @@
         function closeImportModal() {
             document.getElementById('importCollectionModal').classList.remove('active');
             document.getElementById('importCollectionInput').value = '';
+        }
+
+        function downloadCatalogExport() {
+            const blob = new Blob([JSON.stringify(loadCatalogProducts(), null, 2)], { type: 'application/json' });
+            const downloadUrl = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = downloadUrl;
+            link.download = 'snp3d-catalog-export.json';
+            link.click();
+            URL.revokeObjectURL(downloadUrl);
         }
 
         function parseMakerWorldCollection(raw) {

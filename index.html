@@ -1004,7 +1004,7 @@
         }
 
         function refreshProducts() {
-            products = loadCatalogProducts();
+            products = loadPublishedCatalogProducts();
         }
 
         function persistProducts() {
@@ -1130,7 +1130,7 @@
                     ? `<img src="${product.imageData}" alt="${product.name}" style="width: 100%; height: 100%; object-fit: cover;">`
                     : product.emoji;
                 card.innerHTML = `
-                    <div class="product-visual" onclick="openImageUploadModal(${product.id})" style="cursor: pointer; position: relative;" title="Click to upload custom photo">${productVisualContent}</div>
+                    <div class="product-visual" style="position: relative;">${productVisualContent}</div>
                     <div class="product-body">
                         <div class="product-title">
                             <h3>${product.name}</h3>
