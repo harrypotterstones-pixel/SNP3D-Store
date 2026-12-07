@@ -887,7 +887,7 @@
 
         function toggleColor(productId, colorName) {
             const product = products.find((item) => item.id === productId);
-            if (!product || !product.colors[colorName]) {
+            if (!product || !product.colors || !Object.prototype.hasOwnProperty.call(product.colors, colorName)) {
                 return;
             }
 
@@ -899,7 +899,7 @@
 
         function deleteColor(productId, colorName) {
             const product = products.find((item) => item.id === productId);
-            if (!product || !product.colors[colorName]) {
+            if (!product || !product.colors || !Object.prototype.hasOwnProperty.call(product.colors, colorName)) {
                 return;
             }
 
@@ -1106,14 +1106,14 @@
                 let creatorUrl = '';
                 const ancestor = anchor.closest('article, li, div, section');
                 if (ancestor) {
-                    const creatorLink = ancestor.querySelector('a[href*="/en/@"]');
+                    const creatorLink = ancestor.querySelector('a[href*="/en/@"], a[href*="/@"]');
                     if (creatorLink) {
                         creator = (creatorLink.textContent || '').trim();
                         creatorUrl = normalizeHref(creatorLink.getAttribute('href') || '');
                     }
                 }
                 if (!creator) {
-                    const nextLink = anchor.nextElementSibling?.closest('a[href*="/en/@"]');
+                    const nextLink = anchor.nextElementSibling?.closest('a[href*="/en/@"], a[href*="/@"]');
                     if (nextLink) {
                         creator = (nextLink.textContent || '').trim();
                         creatorUrl = normalizeHref(nextLink.getAttribute('href') || '');
@@ -1130,20 +1130,39 @@
                 return normalizeHref(src);
             }
 
+            function getTitleFromAnchor(anchor, href) {
+                const title = (anchor.getAttribute('aria-label') || anchor.getAttribute('title') || anchor.textContent || '').trim();
+                if (title) return title;
+                const card = anchor.closest('article, li, div');
+                if (card) {
+                    const heading = card.querySelector('h1, h2, h3, h4, h5, strong');
+                    if (heading && heading.textContent.trim()) return heading.textContent.trim();
+                    const altImg = card.querySelector('img[alt]');
+                    if (altImg && altImg.getAttribute('alt').trim()) return altImg.getAttribute('alt').trim();
+                }
+                return href.split('/').pop().replace(/-/g, ' ').trim() || href;
+            }
+
+            function addModel(href, title, creator, creatorUrl, imageData) {
+                href = normalizeHref(href);
+                if (!href) return;
+                const key = href.toLowerCase();
+                if (seen.has(key)) return;
+                seen.add(key);
+                found.push({ title: title || href, href, creator: creator || '', creatorUrl: creatorUrl || '', imageData: imageData || null });
+            }
+
             if (normalized.startsWith('<')) {
                 try {
                     const doc = new DOMParser().parseFromString(normalized, 'text/html');
-                    const items = Array.from(doc.querySelectorAll('a[href*="/en/models/"]'));
+                    const items = Array.from(doc.querySelectorAll('a[href*="/en/models/"], a[href*="/models/"]'));
                     items.forEach((anchor) => {
-                        let href = normalizeHref(anchor.getAttribute('href') || '');
+                        const href = normalizeHref(anchor.getAttribute('href') || '');
                         if (!href) return;
-                        const title = (anchor.textContent || '').trim() || href;
+                        const title = getTitleFromAnchor(anchor, href);
                         const { creator, creatorUrl } = extractCreatorFromElement(anchor);
                         const imageData = findThumbnail(anchor);
-                        const key = href.toLowerCase();
-                        if (seen.has(key)) return;
-                        seen.add(key);
-                        found.push({ title, href, creator, creatorUrl, imageData });
+                        addModel(href, title, creator, creatorUrl, imageData);
                     });
                 } catch (e) {
                     console.warn('HTML parse failed:', e);
@@ -1151,29 +1170,25 @@
             }
 
             if (found.length === 0) {
-                const modelRegex = /\[([^\]]+?)\]\((https?:\/\/makerworld\.com\/en\/models\/[^^)]+)\)/gi;
-                const creatorRegex = /\[([^\]]+?)\]\((https?:\/\/makerworld\.com\/en\/@[^)]+)\)/gi;
-                const text = normalized.replace(/\s+/g, ' ');
+                const urlRegex = /https?:\/\/makerworld\.com(?:\/en)?\/models\/[A-Za-z0-9\-_%]+/gi;
+                const relativeRegex = /(?:\/en)?\/models\/[A-Za-z0-9\-_%]+/gi;
+                const text = normalized;
+                const urls = new Set();
                 let match;
-                const models = [];
-                while ((match = modelRegex.exec(text)) !== null) {
-                    models.push({ title: match[1].trim(), href: match[2].trim(), index: match.index });
+                while ((match = urlRegex.exec(text)) !== null) {
+                    urls.add(match[0]);
                 }
-                const creators = [];
-                while ((match = creatorRegex.exec(text)) !== null) {
-                    creators.push({ name: match[1].trim(), url: match[2].trim(), index: match.index });
+                while ((match = relativeRegex.exec(text)) !== null) {
+                    urls.add(match[0]);
                 }
-                models.forEach((model) => {
-                    if (seen.has(model.href.toLowerCase())) return;
-                    let creator = '';
-                    let creatorUrl = '';
-                    const nextCreator = creators.find((item) => item.index > model.index);
-                    if (nextCreator) {
-                        creator = nextCreator.name;
-                        creatorUrl = nextCreator.url;
-                    }
-                    seen.add(model.href.toLowerCase());
-                    found.push({ title: model.title, href: model.href, creator, creatorUrl, imageData: null });
+                urls.forEach((href) => addModel(href, '', '', '', null));
+            }
+
+            if (found.length === 0) {
+                const lines = normalized.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+                lines.forEach((line) => {
+                    const match = line.match(/^(https?:\/\/makerworld\.com(?:\/en)?\/models\/[A-Za-z0-9\-_%]+)/i);
+                    if (match) addModel(match[1], '', '', '', null);
                 });
             }
 
@@ -1185,39 +1200,39 @@
             if (!raw) { alert('Paste collection HTML or list of model URLs'); return; }
             const toAdd = parseMakerWorldCollection(raw);
 
-            // Also accept plain newline-separated URLs or fall back if no models found
             if (toAdd.length === 0) {
-                const lines = raw.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+                const lines = raw.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
                 lines.forEach((line) => {
-                    const url = line;
-                    const name = line.split('/').pop()?.replace(/-/g, ' ') || line;
-                    if (url.match(/^https?:\/\//i)) {
+                    const match = line.match(/^(https?:\/\/makerworld\.com(?:\/en)?\/models\/[A-Za-z0-9\-_%]+)/i);
+                    if (match) {
+                        const url = match[1];
+                        const name = url.split('/').pop()?.replace(/-/g, ' ') || url;
                         toAdd.push({ title: name, href: url, creator: '', creatorUrl: '', imageData: null });
                     }
                 });
             }
 
-            if (toAdd.length === 0) { alert('No model links found in input'); return; }
+            if (toAdd.length === 0) { alert('No MakerWorld model links found in input'); return; }
 
             refreshData();
-            toAdd.forEach((item, idx) => {
-                products.push({
-                    id: Date.now() + idx,
-                    name: item.title,
-                    creator: item.creator || '',
-                    creatorUrl: item.creatorUrl || '',
-                    modelUrl: item.href,
-                    emoji: '📦',
-                    colors: {},
-                    filaments: [],
-                    imageData: item.imageData || null
-                });
-            });
+            const importedProducts = toAdd.map((item, idx) => ({
+                id: Date.now() + idx,
+                name: item.title,
+                creator: item.creator || '',
+                creatorUrl: item.creatorUrl || '',
+                modelUrl: item.href,
+                emoji: '📦',
+                colors: {},
+                filaments: [],
+                imageData: item.imageData || null
+            }));
+
+            products = [...importedProducts, ...products];
             persistProducts();
             renderProducts();
             renderStats();
             closeImportModal();
-            alert(`Imported ${toAdd.length} models into the catalog.`);
+            alert(`Imported ${toAdd.length} models into the catalog. New models appear at the top.`);
         }
 
         async function importCollectionFetch() {
